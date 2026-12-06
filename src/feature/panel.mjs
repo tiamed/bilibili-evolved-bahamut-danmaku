@@ -223,6 +223,9 @@ body.dark #be-bahamut-danmaku-panel .be-textbox input {
   flex-direction: column;
   gap: 4px;
   margin: 8px 0;
+  /* Room for the 1px ring and the 3px focus ring. Overflow clips at the padding edge. */
+  padding-block: 4px;
+  padding-inline: 4px;
   max-height: 180px;
   overflow: auto;
 }
