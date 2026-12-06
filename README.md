@@ -2,6 +2,8 @@
 
 这是一个可以导入 [Bilibili-Evolved](https://github.com/the1812/Bilibili-Evolved) **功能库**的组件。看 B 站视频或番剧时，把 [巴哈姆特动画疯](https://ani.gamer.com.tw)（Bahamut Anime）的弹幕合并进当前播放器的原生弹幕，不另画一层弹幕。
 
+仓库：<https://github.com/tiamed/bilibili-evolved-bahamut-danmaku>
+
 导入文件：
 
 - [`feature/bahamut-danmaku.js`](feature/bahamut-danmaku.js)
@@ -18,7 +20,13 @@
 
 也可以把这一个 js 单独打成 zip，再用「本地浏览」选择 zip。功能库会读取压缩包里的第一个文件。
 
-**链接添加**：把文件放到油猴 `GM_xmlhttpRequest` 能访问的地址（例如你自己的静态站），在功能库里点「链接添加」，一行贴一个 URL。这个仓库如果还是私有草稿，没有公开 raw 地址，请用本地浏览。
+**链接添加**：在功能库里点「链接添加」，粘贴 `main` 上的 GitHub raw 地址（一行一个）：
+
+```
+https://raw.githubusercontent.com/tiamed/bilibili-evolved-bahamut-danmaku/main/feature/bahamut-danmaku.js
+```
+
+官方脚本的 `@connect` 已包含 `raw.githubusercontent.com`。本地浏览仍然可用：选择仓库里的 `feature/bahamut-danmaku.js`。
 
 组件只在普通视频、番剧、课堂、稍后再看 / 收藏夹连播这些带播放器的页面运行，范围与内置「弹幕合并器」一致，并多了课堂播放页。
 
