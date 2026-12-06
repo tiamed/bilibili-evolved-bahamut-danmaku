@@ -1,0 +1,16 @@
+{
+  "data": {
+    "anime": {
+      "episodes": {
+        "0": [
+          { "episode": 1, "videoSn": 38250 },
+          { "episode": 2, "videoSn": 38331 }
+        ],
+        "3": [
+          { "episode": 1, "videoSn": 41294 },
+          { "episode": 2, "videoSn": 41295 }
+        ]
+      }
+    }
+  }
+}
