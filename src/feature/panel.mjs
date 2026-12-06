@@ -1,26 +1,82 @@
 const STYLE_ID = 'be-bahamut-danmaku-style'
 
+/**
+ * Visuals follow Bilibili-Evolved's popup/card mixin and VButton / TextBox:
+ * light surfaces stay #fff / #8882, dark surfaces read --be-color-*,
+ * and accent states read --theme-color*. Those variables track the user's palette.
+ */
 const CSS = `
-#be-bahamut-danmaku-button {
-  margin-left: 8px;
+#be-bahamut-danmaku-button.be-bahamut-toolbar-item {
+  position: static;
+  float: none;
+  flex: 0 0 auto;
+  align-self: center;
+  box-sizing: border-box;
+  width: auto !important;
+  height: auto !important;
+  min-width: 0;
+  margin: 0 0 0 20px !important;
+  padding: 0;
   border: 0;
   background: transparent;
-  color: inherit;
+  background-image: none !important;
+  box-shadow: none;
+  color: var(--be-color-text-content, var(--text2, #61666d));
   cursor: pointer;
   font: inherit;
-  line-height: 1.4;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  z-index: auto;
+  vertical-align: middle;
+}
+#be-bahamut-danmaku-button.be-bahamut-toolbar-item svg {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+}
+#be-bahamut-danmaku-button.be-bahamut-toolbar-item:hover,
+#be-bahamut-danmaku-button.be-bahamut-toolbar-item:focus-visible {
+  color: var(--theme-color);
+}
+@media (max-width: 1340px), (max-height: 750px) {
+  #be-bahamut-danmaku-button.be-bahamut-toolbar-item {
+    margin-left: 12px !important;
+  }
+  #be-bahamut-danmaku-button.be-bahamut-toolbar-item .be-bahamut-toolbar-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
 }
 #be-bahamut-danmaku-button.be-bahamut-floating {
-  position: fixed;
-  right: 16px;
-  bottom: 72px;
-  z-index: 100002;
-  margin: 0;
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: #212121;
-  color: #fff;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 !important;
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: #fff;
+  color: black;
+  box-shadow: 0 0 0 1px #8884, 0 4px 12px 0 rgba(0, 0, 0, 0.05);
+}
+#be-bahamut-danmaku-button.be-bahamut-floating svg {
+  width: 22px;
+  height: 22px;
+}
+body.dark #be-bahamut-danmaku-button.be-bahamut-floating {
+  background: var(--be-color-button-bg, #333);
+  color: var(--be-color-text-title, #eee);
+  box-shadow: 0 4px 12px 0 rgba(0, 0, 0, 0.2);
 }
 #be-bahamut-danmaku-panel {
   position: fixed;
@@ -32,14 +88,21 @@ const CSS = `
   max-height: min(78vh, 720px);
   overflow: auto;
   padding: 12px;
-  border-radius: 10px;
+  border-radius: 8px;
+  border: 1px solid #8882;
   background: #fff;
-  color: #222;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+  color: black;
+  box-shadow: 0 4px 12px 0 rgba(0, 0, 0, 0.05);
   font-size: 13px;
   line-height: 1.45;
 }
-#be-bahamut-danmaku-panel[hidden] { display: none; }
+body.dark #be-bahamut-danmaku-panel {
+  background: var(--be-color-popup-bg, #222);
+  color: var(--be-color-text-title, #eee);
+  border-color: var(--be-color-card-border, #333);
+  box-shadow: 0 4px 12px 0 rgba(0, 0, 0, 0.2);
+}
+#be-bahamut-danmaku-panel[hidden] { display: none !important; }
 #be-bahamut-danmaku-panel * { box-sizing: border-box; }
 #be-bahamut-danmaku-panel header {
   display: flex;
@@ -51,26 +114,109 @@ const CSS = `
 #be-bahamut-danmaku-panel h2 {
   margin: 0;
   font-size: 15px;
-}
-#be-bahamut-danmaku-panel button {
-  font: inherit;
-  cursor: pointer;
+  font-weight: 600;
+  color: inherit;
 }
 #be-bahamut-danmaku-panel .be-bahamut-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  align-items: center;
+  gap: 8px;
   margin: 8px 0;
 }
-#be-bahamut-danmaku-panel input[type="text"],
-#be-bahamut-danmaku-panel input[type="number"] {
-  width: 100%;
-  margin-top: 4px;
-  padding: 6px 8px;
-  border: 1px solid #ccc;
-  border-radius: 6px;
+#be-bahamut-danmaku-panel .be-button {
+  outline: none;
+  line-height: normal;
+  border: none;
+  border-radius: 4px;
+  padding: 4px 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: inherit;
+  color: black;
+  background: #8882;
+  transition: background-color 0.2s ease-out, box-shadow 0.2s ease-out;
+}
+body.dark #be-bahamut-danmaku-panel .be-button {
+  color: var(--be-color-text-title, #eee);
+}
+#be-bahamut-danmaku-panel .be-button.light {
   background: #fff;
-  color: #222;
+  box-shadow: 0 0 0 1px #8884;
+}
+body.dark #be-bahamut-danmaku-panel .be-button.light {
+  background: var(--be-color-button-bg, #333);
+}
+#be-bahamut-danmaku-panel .be-button.primary {
+  background: var(--theme-color-80);
+  color: var(--foreground-color);
+  box-shadow: 0 0 0 1px var(--theme-color-80);
+}
+#be-bahamut-danmaku-panel .be-button.transparent {
+  background: transparent;
+  box-shadow: none;
+}
+#be-bahamut-danmaku-panel .be-button:hover,
+#be-bahamut-danmaku-panel .be-button:focus-visible {
+  background: #8884;
+}
+#be-bahamut-danmaku-panel .be-button.light:hover,
+#be-bahamut-danmaku-panel .be-button.light:focus-visible {
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--theme-color);
+}
+body.dark #be-bahamut-danmaku-panel .be-button.light:hover,
+body.dark #be-bahamut-danmaku-panel .be-button.light:focus-visible {
+  background: var(--be-color-button-bg, #333);
+}
+#be-bahamut-danmaku-panel .be-button.primary:hover,
+#be-bahamut-danmaku-panel .be-button.primary:focus-visible {
+  background: var(--theme-color);
+  box-shadow: 0 0 0 1px var(--theme-color);
+}
+#be-bahamut-danmaku-panel .be-button:focus-visible {
+  box-shadow: 0 0 0 1px var(--theme-color), 0 0 0 3px var(--theme-color-20);
+}
+#be-bahamut-danmaku-panel .be-textbox {
+  display: flex;
+  flex: 1 1 120px;
+  min-width: 0;
+  margin-top: 4px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px #8884, 0 0 0 0 var(--theme-color-20);
+}
+#be-bahamut-danmaku-panel .be-textbox:focus-within {
+  box-shadow: 0 0 0 1px var(--theme-color), 0 0 0 3px var(--theme-color-20);
+}
+#be-bahamut-danmaku-panel .be-textbox input {
+  width: 100%;
+  margin: 0;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 4px;
+  outline: none;
+  background: transparent;
+  color: black;
+  font: inherit;
+  font-size: inherit;
+}
+body.dark #be-bahamut-danmaku-panel .be-textbox input {
+  color: var(--be-color-text-content, #eee);
+}
+#be-bahamut-danmaku-panel .be-textbox input::placeholder {
+  color: var(--be-color-text-placeholder, #888);
+}
+#be-bahamut-danmaku-panel .be-bahamut-check {
+  gap: 6px;
+  cursor: pointer;
+}
+#be-bahamut-danmaku-panel .be-bahamut-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--theme-color);
 }
 #be-bahamut-danmaku-panel .be-bahamut-list {
   display: flex;
@@ -80,37 +226,54 @@ const CSS = `
   max-height: 180px;
   overflow: auto;
 }
-#be-bahamut-danmaku-panel .be-bahamut-list button {
+#be-bahamut-danmaku-panel .be-bahamut-list .be-button {
+  justify-content: flex-start;
   text-align: left;
-  padding: 4px 8px;
-  border: 1px solid #ddd;
-  border-radius: 6px;
-  background: #fafafa;
-  color: #222;
+  width: 100%;
 }
-#be-bahamut-danmaku-panel .be-bahamut-list button[aria-pressed="true"] {
-  border-color: #00a1d6;
-  background: #e8f7fc;
+#be-bahamut-danmaku-panel .be-bahamut-list .be-button[aria-pressed="true"] {
+  background: var(--theme-color-20);
+  color: var(--theme-color);
+  box-shadow: 0 0 0 1px var(--theme-color);
 }
 #be-bahamut-danmaku-panel .be-bahamut-status {
   min-height: 1.4em;
   margin: 8px 0 0;
-  color: #444;
+  color: var(--be-color-text-content, #61666d);
   white-space: pre-wrap;
 }
 #be-bahamut-danmaku-panel .be-bahamut-key {
   margin: 0 0 8px;
-  color: #666;
+  color: var(--be-color-text-content, #61666d);
   word-break: break-all;
 }
 `
 
-function button(document, label, action) {
+function button(document, label, action, type = 'light') {
   const element = document.createElement('button')
   element.type = 'button'
+  element.className = `be-button ${type}`
   element.dataset.action = action
   element.textContent = label
   return element
+}
+
+function field(document, input) {
+  const wrap = document.createElement('div')
+  wrap.className = 'be-textbox'
+  wrap.append(input)
+  return wrap
+}
+
+function toolbarIcon(document) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('aria-hidden', 'true')
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+  path.setAttribute('fill', 'currentColor')
+  path.setAttribute('d', 'M4 4.5h16a1 1 0 0 1 1 1v9.2a1 1 0 0 1-1 1H8.2L4.6 19.2A.8.8 0 0 1 3.3 18.5V5.5a1 1 0 0 1 1-1z')
+  svg.append(path)
+  return svg
 }
 
 export function mountPanel(document, handlers) {
@@ -124,8 +287,12 @@ export function mountPanel(document, handlers) {
   const toggle = document.createElement('button')
   toggle.id = 'be-bahamut-danmaku-button'
   toggle.type = 'button'
-  toggle.textContent = '巴哈弹幕'
-  toggle.className = 'be-bahamut-floating'
+  toggle.className = 'be-bahamut-toolbar-item video-toolbar-left-item'
+  toggle.title = '合并巴哈姆特弹幕'
+  const toggleText = document.createElement('span')
+  toggleText.className = 'be-bahamut-toolbar-text'
+  toggleText.textContent = '巴哈弹幕'
+  toggle.append(toolbarIcon(document), toggleText)
 
   const panel = document.createElement('section')
   panel.id = 'be-bahamut-danmaku-panel'
@@ -136,7 +303,7 @@ export function mountPanel(document, handlers) {
   const header = document.createElement('header')
   const title = document.createElement('h2')
   title.textContent = '巴哈姆特弹幕'
-  header.append(title, button(document, '关闭', 'close'))
+  header.append(title, button(document, '关闭', 'close', 'transparent'))
 
   const keyLine = document.createElement('p')
   keyLine.className = 'be-bahamut-key'
@@ -147,7 +314,7 @@ export function mountPanel(document, handlers) {
   query.type = 'text'
   query.dataset.field = 'query'
   query.placeholder = '繁体标题、ani.gamer.com.tw 链接或 sn'
-  queryLabel.append(query)
+  queryLabel.append(field(document, query))
 
   const searchRow = document.createElement('div')
   searchRow.className = 'be-bahamut-row'
@@ -167,10 +334,10 @@ export function mountPanel(document, handlers) {
   offset.step = '0.1'
   offset.value = '0'
   offset.dataset.field = 'offset'
-  offsetLabel.append(offset)
+  offsetLabel.append(field(document, offset))
 
   const rememberLabel = document.createElement('label')
-  rememberLabel.className = 'be-bahamut-row'
+  rememberLabel.className = 'be-bahamut-row be-bahamut-check'
   const remember = document.createElement('input')
   remember.type = 'checkbox'
   remember.dataset.field = 'remember'
@@ -182,7 +349,7 @@ export function mountPanel(document, handlers) {
   actionRow.className = 'be-bahamut-row'
   actionRow.append(
     button(document, '按当前话数选择', 'match-episode'),
-    button(document, '合并到当前视频', 'merge'),
+    button(document, '合并到当前视频', 'merge', 'primary'),
     button(document, '清除巴哈弹幕', 'clear'),
   )
 
@@ -261,6 +428,7 @@ export function mountPanel(document, handlers) {
       fillList(series, items, item => {
         const element = document.createElement('button')
         element.type = 'button'
+        element.className = 'be-button light'
         element.dataset.action = 'pick-series'
         element.dataset.sn = item.indexedId
         element.textContent = [item.title, item.year, item.episodeCount ? `共${item.episodeCount}集` : '']
@@ -278,6 +446,7 @@ export function mountPanel(document, handlers) {
       fillList(episodes, items, item => {
         const element = document.createElement('button')
         element.type = 'button'
+        element.className = 'be-button light'
         element.dataset.action = 'pick-episode'
         element.dataset.sn = item.indexedId
         const duplicated = (counts.get(item.episodeNumber ?? item.title) || 0) > 1
@@ -305,22 +474,71 @@ export function mountPanel(document, handlers) {
   }
 }
 
+const FAVORITE_SELECTOR = [
+  '.video-toolbar-left-item.video-fav',
+  '.video-toolbar .ops .collect',
+  '.video-toolbar-v1 .toolbar-left .collect',
+  '.toolbar .toolbar-left .collect',
+  '.toolbar .toolbar-left .favorite',
+].join(', ')
+
+const TOOLBAR_ROW_SELECTOR = [
+  '.video-toolbar-left',
+  '.video-toolbar .ops',
+  '.video-toolbar-v1 .toolbar-left',
+  '.toolbar .toolbar-left',
+].join(', ')
+
+const RIGHT_TOOLBAR_SELECTOR = [
+  '.video-toolbar-right',
+  '.video-toolbar-v1 .toolbar-right',
+  '.toolbar .toolbar-right',
+].join(', ')
+
+const PLAYER_SELECTOR = '#bilibili-player, .bpx-player-container, #playerWrap'
+
+function intersects(a, b) {
+  if (!a || !b || typeof a.getBoundingClientRect !== 'function') {
+    return false
+  }
+  const left = a.getBoundingClientRect()
+  const right = b.getBoundingClientRect()
+  if (left.width === 0 || left.height === 0 || right.width === 0 || right.height === 0) {
+    return false
+  }
+  return left.left < right.right && left.right > right.left && left.top < right.bottom && left.bottom > right.top
+}
+
+/**
+ * Keep the entry off 收藏. Evolved's addVideoActionButton inserts beside the
+ * favorite control; on the current video and bangumi bars that slot is the
+ * favorite item itself. Append to the end of the same action row instead,
+ * and leave the row if the button still intersects 收藏.
+ */
 export function placeToggle(document, toggle) {
-  const favorite = document.querySelector(
-    '.video-toolbar .ops .collect, .video-toolbar-v1 .toolbar-left .collect, .video-toolbar-left-item.video-fav, .toolbar .toolbar-left .favorite',
-  )
-  if (!favorite) {
+  const favorite = document.querySelector(FAVORITE_SELECTOR)
+  const row = favorite?.closest?.(TOOLBAR_ROW_SELECTOR) || document.querySelector(TOOLBAR_ROW_SELECTOR)
+  if (!row) {
     toggle.classList.add('be-bahamut-floating')
-    if (!toggle.isConnected) {
-      document.body.append(toggle)
+    toggle.classList.remove('be-bahamut-toolbar-item', 'video-toolbar-left-item')
+    const player = document.querySelector(PLAYER_SELECTOR)
+    const host = player || document.body
+    if (toggle.parentElement !== host) {
+      host.append(toggle)
     }
     return false
   }
-  if (toggle.previousElementSibling === favorite && toggle.isConnected) {
-    toggle.classList.remove('be-bahamut-floating')
-    return true
-  }
+
+  const right = document.querySelector(RIGHT_TOOLBAR_SELECTOR)
   toggle.classList.remove('be-bahamut-floating')
-  favorite.insertAdjacentElement('afterend', toggle)
+  toggle.classList.add('be-bahamut-toolbar-item', 'video-toolbar-left-item')
+  const parkedOnRight = right && right !== row && toggle.parentElement === right
+  const host = parkedOnRight ? right : row
+  if (host.lastElementChild !== toggle) {
+    host.append(toggle)
+  }
+  if (!parkedOnRight && favorite && intersects(toggle, favorite) && right && right !== row) {
+    right.append(toggle)
+  }
   return true
 }
