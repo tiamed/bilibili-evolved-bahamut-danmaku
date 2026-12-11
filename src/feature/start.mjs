@@ -9,6 +9,7 @@ import {
   writeBindings,
 } from '../bind/identity.mjs'
 import { getDatabase, purgeBahamutDanmaku } from '../player/inject.mjs'
+import { toTraditional } from '../chinese/to-traditional.mjs'
 import { loadBahamutComments, loadBahamutEpisodes, mergeComments, searchBahamut } from './session.mjs'
 import { mountPanel, placeToggle } from './panel.mjs'
 
@@ -454,7 +455,10 @@ export function startBahamutFeature({ document, settings, getPage, monkey, notif
         }
         return
       }
-      panel.setStatus('正在搜索巴哈姆特…')
+      const traditional = toTraditional(query)
+      panel.setStatus(
+        traditional === query ? '正在搜索巴哈姆特…' : `正在用繁体「${traditional}」搜索…`,
+      )
       series = await searchBahamut(monkey, query)
       if (cancelled(myToken)) {
         return
@@ -465,8 +469,8 @@ export function startBahamutFeature({ document, settings, getPage, monkey, notif
       panel.setEpisodes([], '')
       setStatus(
         series.length
-          ? `找到 ${series.length} 部。点一部查看分集。简体标题经常没有结果。`
-          : '没有结果。巴哈搜索对简体关键词经常没命中，请换繁体标题，或粘贴链接 / sn。',
+          ? `找到 ${series.length} 部。点一部查看分集。`
+          : '没有结果。已先搜繁体，没有命中时再试了原文。也可以粘贴链接或 sn。',
       )
     } catch (error) {
       if (!cancelled(myToken)) {
