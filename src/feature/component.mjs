@@ -53,6 +53,7 @@ function run(context) {
   stopFeature?.()
   stopFeature = startBahamutFeature({
     document,
+    ai: context.coreApis?.ai,
     settings: context.settings,
     getPage: pageWindow,
     monkey: details => {
@@ -76,7 +77,7 @@ export const component = {
   name: 'bahamutDanmakuMerge',
   displayName: '巴哈姆特弹幕合并',
   description:
-    '把巴哈姆特动画疯（ani.gamer.com.tw）的弹幕合并进当前 B 站视频的原生弹幕。搜索繁体标题，或粘贴动画疯链接 / sn。画面保留原文，右侧列表可带【巴哈】前缀。',
+    '把巴哈姆特动画疯或 Niconico 的弹幕合并进当前 B 站视频的原生弹幕。搜索繁体标题，或粘贴动画疯链接 / sn。Niconico 支持 AI 翻译。',
   author: {
     name: '基于 Danmaku-Anywhere / dango',
     link: 'https://github.com/Danmaku-Anywhere/dango',

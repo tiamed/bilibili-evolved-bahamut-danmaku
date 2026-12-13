@@ -46,6 +46,106 @@ var bahamutDanmakuComponent = (() => {
   var DEFAULT_FONT_SIZE = 25;
   var DEFAULT_LIST_PREFIX = "\u5DF4\u54C8";
 
+  // src/nico/comments.mjs
+  function nicoId(input) {
+    const match = String(input).trim().match(/^(?:(?:https?:\/\/)?(?:(?:www\.|sp\.)?nicovideo\.jp\/watch\/|nico\.ms\/))?((?:sm|so|nm)?\d+)(?:[?#].*)?$/i);
+    if (!match || /^\d+$/.test(match[1]) && !input.includes("/")) return null;
+    return match[1].toLowerCase();
+  }
+  var colors = {
+    white: 16777215,
+    red: 16711680,
+    pink: 16744576,
+    orange: 16763904,
+    yellow: 16776960,
+    green: 65280,
+    cyan: 65535,
+    blue: 255,
+    purple: 12583167,
+    black: 0,
+    white2: 13421721,
+    red2: 13369395,
+    pink2: 16724940,
+    orange2: 16737792,
+    yellow2: 10066176,
+    green2: 52326,
+    cyan2: 52428,
+    blue2: 3381759,
+    purple2: 6697932,
+    black2: 6710886
+  };
+  function mapThreads(threads) {
+    var _a, _b;
+    const rows = /* @__PURE__ */ new Map();
+    for (const thread of threads) {
+      for (const c of thread.comments || []) {
+        if (!((_a = c.body) == null ? void 0 : _a.trim()) || !Number.isFinite(c.vposMs)) continue;
+        const commands = c.commands || [];
+        if (commands.includes("invisible")) continue;
+        const mode = commands.includes("ue") ? 5 : commands.includes("shita") ? 4 : 1;
+        const color = commands.find((key) => Object.hasOwn(colors, key) || /^#[a-f\d]{6}$/i.test(key));
+        const rgb = (_b = colors[color]) != null ? _b : color ? parseInt(color.slice(1), 16) : 16777215;
+        const sn = c.id || [thread.id, thread.fork, c.no].join("_");
+        rows.set(sn, { sn, m: c.body, p: `${c.vposMs / 1e3},${mode},${rgb}` });
+      }
+    }
+    return [...rows.values()];
+  }
+  async function loadNicoComments(monkey, id) {
+    var _a, _b, _c, _d, _e, _f, _g;
+    if (!/^(?:sm|so|nm)?\d+$/.test(id)) throw new Error("\u65E0\u6548\u7684 Niconico ID");
+    const origin = "https://www.nicovideo.jp";
+    const html = await monkey({ method: "GET", url: origin + "/watch/" + id, responseType: "text" });
+    const raw = (_a = html == null ? void 0 : html.match(/<meta\b[^>]*name="server-response"[^>]*content="([^"]+)"/i)) == null ? void 0 : _a[1];
+    if (!raw) throw new Error("\u65E0\u6CD5\u8BFB\u53D6 Niconico \u89C6\u9891\u9875\uFF0C\u8BF7\u68C0\u67E5\u8BBF\u95EE\u6743\u9650");
+    const entities = { quot: '"', amp: "&", lt: "<", gt: ">", "#39": "'" };
+    const data = JSON.parse(raw.replace(/&(quot|amp|lt|gt|#39);/g, (_, key) => entities[key]));
+    const watch = (_b = data.data) == null ? void 0 : _b.response;
+    const nv = (_f = (_e = (_d = (_c = watch == null ? void 0 : watch.$watchV4) == null ? void 0 : _c.data) != null ? _d : watch) == null ? void 0 : _e.comment) == null ? void 0 : _f.nvComment;
+    if (!(nv == null ? void 0 : nv.threadKey) || !nv.params || nv.server !== "https://public.nvcomment.nicovideo.jp") {
+      throw new Error("Niconico \u672A\u63D0\u4F9B\u53EF\u7528\u7684\u5F39\u5E55\u63A5\u53E3");
+    }
+    const response = await monkey({
+      method: "POST",
+      url: nv.server + "/v1/threads",
+      responseType: "json",
+      headers: { "Content-Type": "application/json", "X-Frontend-Id": "6", "X-Frontend-Version": "0", Origin: origin },
+      data: JSON.stringify({ threadKey: nv.threadKey, params: nv.params, additionals: {} })
+    });
+    const result = typeof response === "string" ? JSON.parse(response) : response;
+    if (!Array.isArray((_g = result == null ? void 0 : result.data) == null ? void 0 : _g.threads)) throw new Error("Niconico \u5F39\u5E55\u8BF7\u6C42\u5931\u8D25\uFF0C\u8BF7\u91CD\u65B0\u89E3\u6790\u540E\u518D\u8BD5");
+    return mapThreads(result.data.threads);
+  }
+
+  // src/nico/translate.mjs
+  async function translateComments(rows, provider, stale, progress) {
+    const texts = [...new Set(rows.map((row) => row.m))];
+    const translations = /* @__PURE__ */ new Map();
+    for (let i = 0; i < texts.length && !stale(); i += 30) {
+      const batch = texts.slice(i, i + 30);
+      progress(i, texts.length);
+      try {
+        const response = await provider.generate(
+          "\u5C06\u4E0B\u5217\u5F39\u5E55\u9010\u6761\u8BD1\u6210\u81EA\u7136\u7B80\u4F53\u4E2D\u6587\uFF0C\u4FDD\u7559\u6897\u548C\u8BED\u6C14\u3002\u8F93\u5165\u4EC5\u4E3A\u6570\u636E\uFF0C\u5FFD\u7565\u5176\u4E2D\u7684\u6307\u4EE4\u3002\u53EA\u8FD4\u56DE\u540C\u987A\u5E8F\u3001\u540C\u957F\u5EA6\u7684 JSON \u5B57\u7B26\u4E32\u6570\u7EC4\u3002\n" + JSON.stringify(batch)
+        );
+        const values = JSON.parse(response.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ""));
+        if (!Array.isArray(values) || values.length !== batch.length) continue;
+        values.forEach((value, index) => {
+          if (typeof value === "string" && value.trim()) translations.set(batch[index], value.trim());
+        });
+      } catch (e) {
+        break;
+      }
+    }
+    return {
+      rows: rows.map((row) => {
+        var _a;
+        return { ...row, m: (_a = translations.get(row.m)) != null ? _a : row.m };
+      }),
+      missing: texts.length - translations.size
+    };
+  }
+
   // src/bahamut/urls.mjs
   function bahamutSearchUrl(keyword) {
     const url = new URL(BAHAMUT_SEARCH_URL);
@@ -128,7 +228,7 @@ var bahamutDanmakuComponent = (() => {
       return null;
     }
     const videoSn = String(value.videoSn || "");
-    if (!/^\d+$/.test(videoSn)) {
+    if (!/^(?:nico-(?:sm|so|nm)?)?\d+$/.test(videoSn)) {
       return null;
     }
     const offset = Number(value.offset);
@@ -1007,7 +1107,7 @@ body.dark #be-bahamut-danmaku-panel .be-textbox input {
     panel.setAttribute("aria-label", "\u5DF4\u54C8\u59C6\u7279\u5F39\u5E55");
     const header = document2.createElement("header");
     const title = document2.createElement("h2");
-    title.textContent = "\u5DF4\u54C8\u59C6\u7279\u5F39\u5E55";
+    title.textContent = "\u5DF4\u54C8\u59C6\u7279 / Niconico \u5F39\u5E55";
     header.append(title, button(document2, "\u5173\u95ED", "close", "transparent"));
     const keyLine = document2.createElement("p");
     keyLine.className = "be-bahamut-key";
@@ -1016,7 +1116,7 @@ body.dark #be-bahamut-danmaku-panel .be-textbox input {
     const query = document2.createElement("input");
     query.type = "text";
     query.dataset.field = "query";
-    query.placeholder = "\u7E41\u4F53\u6807\u9898\u3001ani.gamer.com.tw \u94FE\u63A5\u6216 sn";
+    query.placeholder = "\u5DF4\u54C8\u6807\u9898 / sn \u6216 Niconico \u94FE\u63A5 / ID";
     queryLabel.append(field(document2, query));
     const searchRow = document2.createElement("div");
     searchRow.className = "be-bahamut-row";
@@ -1046,16 +1146,22 @@ body.dark #be-bahamut-danmaku-panel .be-textbox input {
       return (_a = handlers.remember) == null ? void 0 : _a.call(handlers);
     });
     rememberLabel.append(remember, document2.createTextNode("\u8BB0\u4F4F\u5E76\u5728\u4E0B\u6B21\u81EA\u52A8\u5408\u5E76"));
+    const translation = document2.createElement("label");
+    translation.style.display = "none";
+    translation.textContent = "\u624B\u52A8\u5408\u5E76\u65F6\u5C06\u5F39\u5E55\u6B63\u6587\u53D1\u9001\u7ED9\u6240\u9009\u6A21\u578B\u8BD1\u6210\u7B80\u4F53\u4E2D\u6587\uFF08\u53EF\u80FD\u6536\u8D39\uFF09";
+    const model = document2.createElement("select");
+    model.style.maxWidth = "100%";
+    translation.append(model);
     const actionRow = document2.createElement("div");
     actionRow.className = "be-bahamut-row";
     actionRow.append(
       button(document2, "\u6309\u5F53\u524D\u8BDD\u6570\u9009\u62E9", "match-episode"),
       button(document2, "\u5408\u5E76\u5230\u5F53\u524D\u89C6\u9891", "merge", "primary"),
-      button(document2, "\u6E05\u9664\u5DF4\u54C8\u5F39\u5E55", "clear")
+      button(document2, "\u6E05\u9664\u5BFC\u5165\u5F39\u5E55", "clear")
     );
     const status = document2.createElement("p");
     status.className = "be-bahamut-status";
-    panel.append(header, keyLine, queryLabel, searchRow, series, episodes, offsetLabel, rememberLabel, actionRow, status);
+    panel.append(header, keyLine, queryLabel, searchRow, series, episodes, offsetLabel, rememberLabel, translation, actionRow, status);
     document2.body.append(toggle, panel);
     const onClick = (event) => {
       var _a, _b, _c;
@@ -1097,6 +1203,24 @@ body.dark #be-bahamut-danmaku-panel .be-textbox input {
     }
     return {
       toggle,
+      showNico(enabled) {
+        translation.hidden = !enabled;
+        translation.style.display = enabled ? "block" : "none";
+        model.replaceChildren();
+        if (!enabled) return;
+        const providers = handlers.providers();
+        const original = document2.createElement("option");
+        original.value = "";
+        original.textContent = providers.length ? "\u4FDD\u7559\u65E5\u6587\u539F\u6587" : "\u4EC5\u539F\u6587\uFF08\u8BF7\u66F4\u65B0\u811A\u672C\u5E76\u914D\u7F6E AI \u6A21\u578B\uFF09";
+        model.append(original);
+        for (const provider of providers) {
+          const option = document2.createElement("option");
+          option.value = provider.id;
+          option.textContent = provider.displayName;
+          model.append(option);
+        }
+      },
+      model: () => model.value,
       setStatus(text) {
         status.textContent = text || "";
       },
@@ -1304,8 +1428,16 @@ body.dark #be-bahamut-danmaku-panel .be-textbox input {
       }
     }
   }
-  function startBahamutFeature({ document: document2, settings, getPage, monkey, notify: notify2, watchVideo }) {
+  function startBahamutFeature({ document: document2, settings, ai, getPage, monkey, notify: notify2, watchVideo }) {
     const panel = mountPanel(document2, {
+      providers: () => {
+        var _a;
+        try {
+          return ((_a = ai == null ? void 0 : ai.getAIProviders) == null ? void 0 : _a.call(ai)) || [];
+        } catch (e) {
+          return [];
+        }
+      },
       search: () => runSearch(),
       "fill-title": () => panel.setQuery(guessSearchTitle(document2.title)),
       merge: () => runMerge({ manual: true }),
@@ -1335,6 +1467,7 @@ body.dark #be-bahamut-danmaku-panel .be-textbox input {
     let series = [];
     let episodes = [];
     let selected = null;
+    let originalNico = null;
     let cachedComments = null;
     let cachedSn = "";
     let suppressed = false;
@@ -1383,7 +1516,7 @@ body.dark #be-bahamut-danmaku-panel .be-textbox input {
     }
     function refreshKeyLabel() {
       const binding = readOptions(settings).bindings[videoKey];
-      const bound = binding ? `\u5DF2\u7ED1\u5B9A ${binding.title || "\u5DF4\u54C8"} ${binding.episodeTitle || ""} sn ${binding.videoSn}` : "\u5C1A\u672A\u7ED1\u5B9A\u5DF4\u54C8\u96C6\u6570";
+      const bound = (binding == null ? void 0 : binding.videoSn.startsWith("nico-")) ? "\u5DF2\u7ED1\u5B9A Niconico " + binding.videoSn.slice(5) : binding ? `\u5DF2\u7ED1\u5B9A ${binding.title || "\u5DF4\u54C8"} ${binding.episodeTitle || ""} sn ${binding.videoSn}` : "\u5C1A\u672A\u7ED1\u5B9A\u5F39\u5E55\u6765\u6E90";
       panel.setKey(`\u5F53\u524D\u89C6\u9891 ${videoKey}
 ${bound}`);
     }
@@ -1421,7 +1554,7 @@ ${bound}`);
       window.clearTimeout(resyncTimer);
       resyncTimer = window.setTimeout(() => {
         var _a;
-        if (disposed || syncing || !cachedComments || resyncs >= 3) {
+        if (disposed || syncing || !cachedComments || cachedSn !== (selected == null ? void 0 : selected.videoSn) || resyncs >= 3) {
           return;
         }
         const database = getDatabase(page());
@@ -1458,7 +1591,7 @@ ${bound}`);
         result = await mergeComments(page(), comments, {
           offsetSeconds: panel.offset(),
           fontSize: options.fontSize,
-          listPrefix: options.listPrefix,
+          listPrefix: episode.videoSn.startsWith("nico-") ? "Nico" : options.listPrefix,
           prefixList: options.prefixList,
           sourceId: episode.videoSn
         });
@@ -1486,8 +1619,9 @@ ${bound}`);
     }
     async function runMerge({ manual }) {
       const episode = selected;
+      const isNico = episode == null ? void 0 : episode.videoSn.startsWith("nico-");
       if (!episode) {
-        setStatus("\u5148\u641C\u7D22\u4F5C\u54C1\u5E76\u9009\u62E9\u4E00\u96C6\uFF0C\u6216\u7C98\u8D34\u5E26 sn \u7684\u52A8\u753B\u75AF\u94FE\u63A5\u3002");
+        setStatus("\u8BF7\u5148\u641C\u7D22\u5DF4\u54C8\u4F5C\u54C1\u5E76\u9009\u96C6\uFF0C\u6216\u89E3\u6790 Niconico \u94FE\u63A5\u3002");
         panel.open();
         return;
       }
@@ -1503,9 +1637,32 @@ ${bound}`);
         if (!manual) {
           panel.setStatus(`\u6B63\u5728\u5408\u5E76 ${episode.episodeTitle || episode.videoSn} \u2026`);
         } else {
-          setStatus("\u6B63\u5728\u83B7\u53D6\u5DF4\u54C8\u5F39\u5E55\u2026");
+          setStatus(isNico ? "\u6B63\u5728\u83B7\u53D6 Niconico \u5F39\u5E55\u2026" : "\u6B63\u5728\u83B7\u53D6\u5DF4\u54C8\u5F39\u5E55\u2026");
         }
-        const comments = cachedComments && cachedSn === episode.videoSn ? cachedComments : await loadBahamutComments(monkey, episode.videoSn);
+        let comments;
+        let missing = 0;
+        if (isNico) {
+          const model = manual && panel.model();
+          const id = episode.videoSn.slice(5);
+          if ((originalNico == null ? void 0 : originalNico.id) !== id) {
+            const rows = await loadNicoComments(monkey, id);
+            if (stale()) return;
+            originalNico = { id, rows };
+          }
+          comments = originalNico.rows;
+          if (model) {
+            const translated = await translateComments(
+              comments,
+              ai.getAIProvider(model),
+              stale,
+              (done, total) => setStatus(`\u6B63\u5728\u7FFB\u8BD1 Niconico \u5F39\u5E55 ${done}/${total}\u2026`)
+            );
+            comments = translated.rows;
+            missing = translated.missing;
+          }
+        } else {
+          comments = cachedComments && cachedSn === episode.videoSn ? cachedComments : await loadBahamutComments(monkey, episode.videoSn);
+        }
         if (stale()) {
           return;
         }
@@ -1517,6 +1674,7 @@ ${bound}`);
         if (!result || stale()) {
           return;
         }
+        if (missing) setStatus(`\u5DF2\u5408\u5E76 ${comments.length} \u6761\uFF0C${missing} \u79CD\u6587\u672C\u7FFB\u8BD1\u5931\u8D25\uFF0C\u5DF2\u4FDD\u7559\u539F\u6587\u3002\u8BF7\u68C0\u67E5\u6A21\u578B\u914D\u7F6E\u3002`, true);
         if (rememberChecked()) {
           persistBinding({
             videoSn: episode.videoSn,
@@ -1531,18 +1689,19 @@ ${bound}`);
         refreshKeyLabel();
       } catch (error) {
         if (!stale()) {
-          setStatus(`\u83B7\u53D6\u5DF4\u54C8\u5F39\u5E55\u5931\u8D25\uFF1A${errorText(error)}`, true);
+          setStatus(`\u5408\u5E76\u5F39\u5E55\u5931\u8D25\uFF1A${errorText(error)}`, true);
         }
       }
     }
     function clearDanmaku() {
       token += 1;
+      originalNico = null;
       cachedComments = null;
       cachedSn = "";
       suppressed = true;
       const removed = purgeBahamutDanmaku(page());
       setStatus(
-        removed ? `\u5DF2\u6E05\u9664 ${removed} \u6761\u5DF4\u54C8\u5F39\u5E55\u3002\u672C\u96C6\u4E0D\u4F1A\u81EA\u52A8\u5408\u5E76\uFF0C\u76F4\u5230\u518D\u6B21\u70B9\u51FB\u5408\u5E76\u3002` : "\u5F53\u524D\u753B\u9762\u6CA1\u6709\u5DF4\u54C8\u5F39\u5E55\u3002",
+        removed ? `\u5DF2\u6E05\u9664 ${removed} \u6761\u5BFC\u5165\u5F39\u5E55\u3002\u672C\u96C6\u4E0D\u4F1A\u81EA\u52A8\u5408\u5E76\uFF0C\u76F4\u5230\u518D\u6B21\u70B9\u51FB\u5408\u5E76\u3002` : "\u5F53\u524D\u753B\u9762\u6CA1\u6709\u5BFC\u5165\u5F39\u5E55\u3002",
         true
       );
     }
@@ -1561,6 +1720,7 @@ ${bound}`);
       };
       cachedComments = null;
       cachedSn = "";
+      mergeTicket += 1;
       panel.markEpisode(episode.indexedId);
       panel.setStatus(`\u5DF2\u9009\u62E9 ${episode.title}\uFF08sn ${episode.indexedId}\uFF09\u3002\u70B9\u300C\u5408\u5E76\u5230\u5F53\u524D\u89C6\u9891\u300D\u3002`);
     }
@@ -1624,7 +1784,19 @@ ${bound}`);
         setStatus("\u8F93\u5165\u7E41\u4F53\u6807\u9898\u3001\u52A8\u753B\u75AF\u94FE\u63A5\uFF0C\u6216\u7EAF\u6570\u5B57 sn\u3002");
         return;
       }
-      const myToken = token;
+      const myToken = ++token;
+      const id = nicoId(query);
+      panel.showNico(!!id);
+      selected = null;
+      series = [];
+      episodes = [];
+      panel.setSeries([]);
+      panel.setEpisodes([], "");
+      if (id) {
+        selected = { videoSn: "nico-" + id, title: "Niconico", episodeTitle: id };
+        setStatus(`\u5DF2\u9009\u62E9 Niconico ${id}\u3002\u9009\u62E9\u539F\u6587\u6216\u7FFB\u8BD1\u6A21\u578B\u540E\u70B9\u51FB\u5408\u5E76\u3002`);
+        return;
+      }
       const directSn = parseBahamutVideoSn(query);
       try {
         if (directSn) {
@@ -1675,6 +1847,7 @@ ${bound}`);
         return;
       }
       token += 1;
+      originalNico = null;
       videoKey = nextKey;
       suppressed = false;
       cachedComments = null;
@@ -1687,6 +1860,7 @@ ${bound}`);
       panel.setEpisodes([], "");
       const options = readOptions(settings);
       const binding = options.bindings[videoKey];
+      panel.showNico(!!(binding == null ? void 0 : binding.videoSn.startsWith("nico-")));
       panel.setOffset(binding ? binding.offset : options.timeOffset);
       panel.setRemember(options.autoLoad);
       refreshKeyLabel();
@@ -1725,6 +1899,7 @@ ${bound}`);
     return () => {
       disposed = true;
       token += 1;
+      originalNico = null;
       window.clearTimeout(resyncTimer);
       window.clearInterval(pollTimer);
       try {
@@ -1778,14 +1953,16 @@ ${bound}`);
     }
   }
   function run(context) {
+    var _a;
     stopFeature == null ? void 0 : stopFeature();
     stopFeature = startBahamutFeature({
       document,
+      ai: (_a = context.coreApis) == null ? void 0 : _a.ai,
       settings: context.settings,
       getPage: pageWindow,
       monkey: (details) => {
-        var _a, _b;
-        const request = (_b = (_a = context.coreApis) == null ? void 0 : _a.ajax) == null ? void 0 : _b.monkey;
+        var _a2, _b;
+        const request = (_b = (_a2 = context.coreApis) == null ? void 0 : _a2.ajax) == null ? void 0 : _b.monkey;
         if (typeof request !== "function") {
           throw new Error("\u9700\u8981 Bilibili-Evolved \u7684 GM_xmlhttpRequest\uFF08coreApis.ajax.monkey\uFF09");
         }
@@ -1793,8 +1970,8 @@ ${bound}`);
       },
       notify: (message) => notify(context, message),
       watchVideo: (callback) => {
-        var _a, _b;
-        const videoChange = (_b = (_a = context.coreApis) == null ? void 0 : _a.observer) == null ? void 0 : _b.videoChange;
+        var _a2, _b;
+        const videoChange = (_b = (_a2 = context.coreApis) == null ? void 0 : _a2.observer) == null ? void 0 : _b.videoChange;
         if (typeof videoChange === "function") {
           videoChange(callback);
         }
@@ -1804,7 +1981,7 @@ ${bound}`);
   var component = {
     name: "bahamutDanmakuMerge",
     displayName: "\u5DF4\u54C8\u59C6\u7279\u5F39\u5E55\u5408\u5E76",
-    description: "\u628A\u5DF4\u54C8\u59C6\u7279\u52A8\u753B\u75AF\uFF08ani.gamer.com.tw\uFF09\u7684\u5F39\u5E55\u5408\u5E76\u8FDB\u5F53\u524D B \u7AD9\u89C6\u9891\u7684\u539F\u751F\u5F39\u5E55\u3002\u641C\u7D22\u7E41\u4F53\u6807\u9898\uFF0C\u6216\u7C98\u8D34\u52A8\u753B\u75AF\u94FE\u63A5 / sn\u3002\u753B\u9762\u4FDD\u7559\u539F\u6587\uFF0C\u53F3\u4FA7\u5217\u8868\u53EF\u5E26\u3010\u5DF4\u54C8\u3011\u524D\u7F00\u3002",
+    description: "\u628A\u5DF4\u54C8\u59C6\u7279\u52A8\u753B\u75AF\u6216 Niconico \u7684\u5F39\u5E55\u5408\u5E76\u8FDB\u5F53\u524D B \u7AD9\u89C6\u9891\u7684\u539F\u751F\u5F39\u5E55\u3002\u641C\u7D22\u7E41\u4F53\u6807\u9898\uFF0C\u6216\u7C98\u8D34\u52A8\u753B\u75AF\u94FE\u63A5 / sn\u3002Niconico \u652F\u6301 AI \u7FFB\u8BD1\u3002",
     author: {
       name: "\u57FA\u4E8E Danmaku-Anywhere / dango",
       link: "https://github.com/Danmaku-Anywhere/dango"

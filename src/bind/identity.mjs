@@ -53,7 +53,7 @@ export function normalizeBinding(value) {
     return null
   }
   const videoSn = String(value.videoSn || '')
-  if (!/^\d+$/.test(videoSn)) {
+  if (!/^(?:nico-(?:sm|so|nm)?)?\d+$/.test(videoSn)) {
     return null
   }
   const offset = Number(value.offset)

@@ -1,3 +1,5 @@
+import { nicoId, loadNicoComments } from '../nico/comments.mjs'
+import { translateComments } from '../nico/translate.mjs'
 import { BAHAMUT_DMID_PREFIX, DEFAULT_FONT_SIZE, DEFAULT_LIST_PREFIX } from '../bahamut/constants.mjs'
 import { parseBahamutVideoSn } from '../bahamut/urls.mjs'
 import {
@@ -97,8 +99,15 @@ function restoreClock(document, time) {
  * Mount the player control and keep Bahamut comments merged for the current Bilibili video.
  * `monkey` is Evolved's `coreApis.ajax.monkey` (GM_xmlhttpRequest). No public CORS proxy.
  */
-export function startBahamutFeature({ document, settings, getPage, monkey, notify, watchVideo }) {
+export function startBahamutFeature({ document, settings, ai, getPage, monkey, notify, watchVideo }) {
   const panel = mountPanel(document, {
+    providers: () => {
+      try {
+        return ai?.getAIProviders?.() || []
+      } catch {
+        return []
+      }
+    },
     search: () => runSearch(),
     'fill-title': () => panel.setQuery(guessSearchTitle(document.title)),
     merge: () => runMerge({ manual: true }),
@@ -123,6 +132,7 @@ export function startBahamutFeature({ document, settings, getPage, monkey, notif
   let series = []
   let episodes = []
   let selected = null
+  let originalNico = null
   let cachedComments = null
   let cachedSn = ''
   let suppressed = false
@@ -177,9 +187,11 @@ export function startBahamutFeature({ document, settings, getPage, monkey, notif
 
   function refreshKeyLabel() {
     const binding = readOptions(settings).bindings[videoKey]
-    const bound = binding
+    const bound = binding?.videoSn.startsWith('nico-')
+      ? '已绑定 Niconico ' + binding.videoSn.slice(5)
+      : binding
       ? `已绑定 ${binding.title || '巴哈'} ${binding.episodeTitle || ''} sn ${binding.videoSn}`
-      : '尚未绑定巴哈集数'
+      : '尚未绑定弹幕来源'
     panel.setKey(`当前视频 ${videoKey}\n${bound}`)
   }
 
@@ -219,7 +231,7 @@ export function startBahamutFeature({ document, settings, getPage, monkey, notif
     }
     window.clearTimeout(resyncTimer)
     resyncTimer = window.setTimeout(() => {
-      if (disposed || syncing || !cachedComments || resyncs >= 3) {
+      if (disposed || syncing || !cachedComments || cachedSn !== selected?.videoSn || resyncs >= 3) {
         return
       }
       const database = getDatabase(page())
@@ -257,7 +269,7 @@ export function startBahamutFeature({ document, settings, getPage, monkey, notif
       result = await mergeComments(page(), comments, {
         offsetSeconds: panel.offset(),
         fontSize: options.fontSize,
-        listPrefix: options.listPrefix,
+        listPrefix: episode.videoSn.startsWith('nico-') ? 'Nico' : options.listPrefix,
         prefixList: options.prefixList,
         sourceId: episode.videoSn,
       })
@@ -286,8 +298,9 @@ export function startBahamutFeature({ document, settings, getPage, monkey, notif
 
   async function runMerge({ manual }) {
     const episode = selected
+    const isNico = episode?.videoSn.startsWith('nico-')
     if (!episode) {
-      setStatus('先搜索作品并选择一集，或粘贴带 sn 的动画疯链接。')
+      setStatus('请先搜索巴哈作品并选集，或解析 Niconico 链接。')
       panel.open()
       return
     }
@@ -303,12 +316,30 @@ export function startBahamutFeature({ document, settings, getPage, monkey, notif
       if (!manual) {
         panel.setStatus(`正在合并 ${episode.episodeTitle || episode.videoSn} …`)
       } else {
-        setStatus('正在获取巴哈弹幕…')
+        setStatus(isNico ? '正在获取 Niconico 弹幕…' : '正在获取巴哈弹幕…')
       }
-      const comments =
-        cachedComments && cachedSn === episode.videoSn
+      let comments
+      let missing = 0
+      if (isNico) {
+        const model = manual && panel.model()
+        const id = episode.videoSn.slice(5)
+        if (originalNico?.id !== id) {
+          const rows = await loadNicoComments(monkey, id)
+          if (stale()) return
+          originalNico = { id, rows }
+        }
+        comments = originalNico.rows
+        if (model) {
+          const translated = await translateComments(comments, ai.getAIProvider(model), stale,
+            (done, total) => setStatus(`正在翻译 Niconico 弹幕 ${done}/${total}…`))
+          comments = translated.rows
+          missing = translated.missing
+        }
+      } else {
+        comments = cachedComments && cachedSn === episode.videoSn
           ? cachedComments
           : await loadBahamutComments(monkey, episode.videoSn)
+      }
       if (stale()) {
         return
       }
@@ -320,6 +351,7 @@ export function startBahamutFeature({ document, settings, getPage, monkey, notif
       if (!result || stale()) {
         return
       }
+      if (missing) setStatus(`已合并 ${comments.length} 条，${missing} 种文本翻译失败，已保留原文。请检查模型配置。`, true)
       if (rememberChecked()) {
         persistBinding({
           videoSn: episode.videoSn,
@@ -334,19 +366,20 @@ export function startBahamutFeature({ document, settings, getPage, monkey, notif
       refreshKeyLabel()
     } catch (error) {
       if (!stale()) {
-        setStatus(`获取巴哈弹幕失败：${errorText(error)}`, true)
+        setStatus(`合并弹幕失败：${errorText(error)}`, true)
       }
     }
   }
 
   function clearDanmaku() {
     token += 1
+    originalNico = null
     cachedComments = null
     cachedSn = ''
     suppressed = true
     const removed = purgeBahamutDanmaku(page())
     setStatus(
-      removed ? `已清除 ${removed} 条巴哈弹幕。本集不会自动合并，直到再次点击合并。` : '当前画面没有巴哈弹幕。',
+      removed ? `已清除 ${removed} 条导入弹幕。本集不会自动合并，直到再次点击合并。` : '当前画面没有导入弹幕。',
       true,
     )
   }
@@ -365,6 +398,7 @@ export function startBahamutFeature({ document, settings, getPage, monkey, notif
     }
     cachedComments = null
     cachedSn = ''
+    mergeTicket += 1
     panel.markEpisode(episode.indexedId)
     panel.setStatus(`已选择 ${episode.title}（sn ${episode.indexedId}）。点「合并到当前视频」。`)
   }
@@ -432,7 +466,19 @@ export function startBahamutFeature({ document, settings, getPage, monkey, notif
       setStatus('输入繁体标题、动画疯链接，或纯数字 sn。')
       return
     }
-    const myToken = token
+    const myToken = ++token
+    const id = nicoId(query)
+    panel.showNico(!!id)
+    selected = null
+    series = []
+    episodes = []
+    panel.setSeries([])
+    panel.setEpisodes([], '')
+    if (id) {
+      selected = { videoSn: 'nico-' + id, title: 'Niconico', episodeTitle: id }
+      setStatus(`已选择 Niconico ${id}。选择原文或翻译模型后点击合并。`)
+      return
+    }
     const directSn = parseBahamutVideoSn(query)
     try {
       if (directSn) {
@@ -486,6 +532,7 @@ export function startBahamutFeature({ document, settings, getPage, monkey, notif
       return
     }
     token += 1
+    originalNico = null
     videoKey = nextKey
     suppressed = false
     cachedComments = null
@@ -498,6 +545,7 @@ export function startBahamutFeature({ document, settings, getPage, monkey, notif
     panel.setEpisodes([], '')
     const options = readOptions(settings)
     const binding = options.bindings[videoKey]
+    panel.showNico(!!binding?.videoSn.startsWith('nico-'))
     panel.setOffset(binding ? binding.offset : options.timeOffset)
     panel.setRemember(options.autoLoad)
     refreshKeyLabel()
@@ -539,6 +587,7 @@ export function startBahamutFeature({ document, settings, getPage, monkey, notif
   return () => {
     disposed = true
     token += 1
+    originalNico = null
     window.clearTimeout(resyncTimer)
     window.clearInterval(pollTimer)
     try {

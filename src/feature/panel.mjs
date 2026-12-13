@@ -305,7 +305,7 @@ export function mountPanel(document, handlers) {
 
   const header = document.createElement('header')
   const title = document.createElement('h2')
-  title.textContent = '巴哈姆特弹幕'
+  title.textContent = '巴哈姆特 / Niconico 弹幕'
   header.append(title, button(document, '关闭', 'close', 'transparent'))
 
   const keyLine = document.createElement('p')
@@ -316,7 +316,7 @@ export function mountPanel(document, handlers) {
   const query = document.createElement('input')
   query.type = 'text'
   query.dataset.field = 'query'
-  query.placeholder = '繁体标题、ani.gamer.com.tw 链接或 sn'
+  query.placeholder = '巴哈标题 / sn 或 Niconico 链接 / ID'
   queryLabel.append(field(document, query))
 
   const searchRow = document.createElement('div')
@@ -348,18 +348,25 @@ export function mountPanel(document, handlers) {
   remember.addEventListener('change', () => handlers.remember?.())
   rememberLabel.append(remember, document.createTextNode('记住并在下次自动合并'))
 
+  const translation = document.createElement('label')
+  translation.style.display = 'none'
+  translation.textContent = '手动合并时将弹幕正文发送给所选模型译成简体中文（可能收费）'
+  const model = document.createElement('select')
+  model.style.maxWidth = '100%'
+  translation.append(model)
+
   const actionRow = document.createElement('div')
   actionRow.className = 'be-bahamut-row'
   actionRow.append(
     button(document, '按当前话数选择', 'match-episode'),
     button(document, '合并到当前视频', 'merge', 'primary'),
-    button(document, '清除巴哈弹幕', 'clear'),
+    button(document, '清除导入弹幕', 'clear'),
   )
 
   const status = document.createElement('p')
   status.className = 'be-bahamut-status'
 
-  panel.append(header, keyLine, queryLabel, searchRow, series, episodes, offsetLabel, rememberLabel, actionRow, status)
+  panel.append(header, keyLine, queryLabel, searchRow, series, episodes, offsetLabel, rememberLabel, translation, actionRow, status)
   document.body.append(toggle, panel)
 
   const onClick = event => {
@@ -402,6 +409,24 @@ export function mountPanel(document, handlers) {
 
   return {
     toggle,
+    showNico(enabled) {
+      translation.hidden = !enabled
+      translation.style.display = enabled ? 'block' : 'none'
+      model.replaceChildren()
+      if (!enabled) return
+      const providers = handlers.providers()
+      const original = document.createElement('option')
+      original.value = ''
+      original.textContent = providers.length ? '保留日文原文' : '仅原文（请更新脚本并配置 AI 模型）'
+      model.append(original)
+      for (const provider of providers) {
+        const option = document.createElement('option')
+        option.value = provider.id
+        option.textContent = provider.displayName
+        model.append(option)
+      }
+    },
+    model: () => model.value,
     setStatus(text) {
       status.textContent = text || ''
     },
